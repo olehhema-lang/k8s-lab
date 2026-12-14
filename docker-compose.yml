@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notes
+      POSTGRES_USER: notes
+      POSTGRES_PASSWORD: notes
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  api:
+    build: ./api
+    image: lab-api:v1
+    environment:
+      DB_HOST: db
+    volumes:
+      - logs:/var/log/app
+    depends_on:
+      - db
+  web:
+    build: ./web
+    image: lab-web:v1
+    environment:
+      API_HOST: api
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+  log-reader:
+    image: busybox:1.36
+    command: ["tail", "-n", "+1", "-F", "/logs/app.log"]
+    volumes:
+      - logs:/logs:ro
+volumes:
+  logs:
+  pgdata:

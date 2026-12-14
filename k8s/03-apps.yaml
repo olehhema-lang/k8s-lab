@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: db}
+  template:
+    metadata:
+      labels: {app: db}
+    spec:
+      containers:
+        - name: db
+          image: postgres:16-alpine
+          envFrom:
+            - configMapRef: {name: lab-config}
+            - secretRef: {name: lab-secret}
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: db-pvc}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: api
+          image: lab-api:v1
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef: {name: lab-config}
+            - secretRef: {name: lab-secret}
+          volumeMounts:
+            - {name: logs, mountPath: /var/log/app}
+      volumes:
+        - name: logs
+          persistentVolumeClaim: {claimName: logs-pvc}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+        - name: web
+          image: lab-web:v1
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef: {name: lab-config}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-reader
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: log-reader}
+  template:
+    metadata:
+      labels: {app: log-reader}
+    spec:
+      containers:
+        - name: log-reader
+          image: busybox:1.36
+          command: ["tail", "-n", "+1", "-F", "/logs/app.log"]
+          volumeMounts:
+            - {name: logs, mountPath: /logs, readOnly: true}
+      volumes:
+        - name: logs
+          persistentVolumeClaim: {claimName: logs-pvc}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  type: ClusterIP
+  selector: {app: db}
+  ports:
+    - {port: 5432, targetPort: 5432}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  type: ClusterIP
+  selector: {app: api}
+  ports:
+    - {port: 5000, targetPort: 5000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: NodePort
+  selector: {app: web}
+  ports:
+    - {port: 80, targetPort: 80, nodePort: 30080}
